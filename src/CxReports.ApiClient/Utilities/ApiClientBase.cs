@@ -44,15 +44,29 @@ namespace CxReports.ApiClient.Utilities
 
         private async Task ProcessError(HttpResponseMessage response)
         {
+            var body = await response.Content.ReadAsStringAsync();
+            var message = ReadErrorMessage(body, response.Content.Headers.ContentType?.MediaType);
+            throw new CxReportsException(
+                string.IsNullOrWhiteSpace(message) ? response.ReasonPhrase : message,
+                response.StatusCode
+            );
+        }
+
+        private string? ReadErrorMessage(string body, string? mediaType)
+        {
+            if (mediaType == "text/plain")
+                return body;
+
             try
             {
-                var errorData = await ParseJsonResponse<ErrorData>(response);
-                if (errorData?.Error != null)
-                    throw new CxReportsException(errorData.Error);
+                return body.StartsWith('"')
+                    ? JsonSerializer.Deserialize<string>(body)
+                    : JsonSerializer.Deserialize<ErrorData>(body, JsonSerializerOptions)?.Error;
             }
-            catch { }
-
-            throw new CxReportsException(response.ReasonPhrase);
+            catch (JsonException)
+            {
+                return null;
+            }
         }
 
         protected async Task<T> GET<T>(string url, CancellationToken cancellationToken)
@@ -86,10 +100,12 @@ namespace CxReports.ApiClient.Utilities
             Dictionary<string, object?>? query = null
         )
         {
-            var uriBuilder = new UriBuilder(baseUrl)
-            {
-                Path = apiPath.TrimEnd('/') + "/" + endpointPath.TrimStart('/')
-            };
+            var uriBuilder = new UriBuilder(baseUrl);
+            uriBuilder.Path =
+                uriBuilder.Path.TrimEnd('/')
+                + apiPath.TrimEnd('/')
+                + "/"
+                + endpointPath.TrimStart('/');
 
             if (query != null)
             {
@@ -99,9 +115,11 @@ namespace CxReports.ApiClient.Utilities
                     if (kvp.Value == null)
                         continue;
 
-                    queryString.Add(
-                        $"{Uri.EscapeDataString(kvp.Key)}={Uri.EscapeDataString(kvp.Value.ToString())}"
-                    );
+                    var values = kvp.Value as IEnumerable<string> ?? new[] { kvp.Value.ToString() };
+                    foreach (var value in values)
+                        queryString.Add(
+                            $"{Uri.EscapeDataString(kvp.Key)}={Uri.EscapeDataString(value)}"
+                        );
                 }
                 uriBuilder.Query = string.Join("&", queryString);
             }
