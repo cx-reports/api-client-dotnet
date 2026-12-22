@@ -14,5 +14,18 @@ namespace CxReports.ApiClient.V1.Models
         public DocumentFileFormat? Format { get; set; }
 
         public bool IncludeAttachments { get; set; }
+        public string? Theme { get; set; }
+        public string? Template { get; set; }
+        public bool Accessible { get; set; }
+
+        // Deliberately not in ReportQueryParams: its values end up in URLs.
+        public string? Password { get; set; }
+
+        // Servers before 1.29.0 reject null for these two.
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? AllowPrinting { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? AllowCopying { get; set; }
     }
 }

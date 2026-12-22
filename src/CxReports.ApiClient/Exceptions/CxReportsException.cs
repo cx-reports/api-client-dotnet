@@ -1,6 +1,5 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.Text;
+using System.Net;
 
 namespace CxReports.ApiClient.Exceptions
 {
@@ -8,5 +7,13 @@ namespace CxReports.ApiClient.Exceptions
     {
         public CxReportsException(string message)
             : base(message) { }
+
+        public CxReportsException(string message, HttpStatusCode statusCode)
+            : base(message)
+        {
+            StatusCode = statusCode;
+        }
+
+        public HttpStatusCode? StatusCode { get; }
     }
 }

@@ -19,5 +19,6 @@ namespace CxReports.ApiClient.V1.Models
         public int? TempDataId { get; set; }
         public string? Theme { get; set; }
         public string? Template { get; set; }
+        public bool Accessible { get; set; }
     }
 }
