@@ -224,13 +224,17 @@ if (runMutatingJobTests && (jobId != null || jobCode != null || jobs.Count > 0))
         jobRunStatus = await cxReports.GetJobRunStatusAsync(null, jobKey, jobRun.JobRunId);
         Console.WriteLine(JsonSerializer.Serialize(jobRunStatus));
     }
-    while (!jobRunStatus.Finished);
+    while (!jobRunStatus.Finished && !(jobRunStatus.Status.Queued == 0 && jobRunStatus.Status.Review > 0));
+
+    Section("GetJobRunEntriesAsync");
+    var jobRunEntries = await cxReports.GetJobRunEntriesAsync(null, jobKey, jobRun.JobRunId);
+    Console.WriteLine(JsonSerializer.Serialize(jobRunEntries));
 
     Section("GetJobReviewDocumentAsync");
     var reviewDoc = await cxReports.GetJobReviewDocumentAsync(null, jobKey, jobRun.JobRunId);
     Console.WriteLine($"Review document temp file id: {reviewDoc.TemporaryFileId}");
 
     Section("DeliverJobRunAsync");
-    var deliverResponse = await cxReports.DeliverJobRunAsync(null, jobKey, jobRun.JobRunId);
-    Console.WriteLine($"Deliver status: {deliverResponse.StatusCode}");
+    var deliverResult = await cxReports.DeliverJobRunAsync(null, jobKey, jobRun.JobRunId);
+    Console.WriteLine(JsonSerializer.Serialize(deliverResult));
 }

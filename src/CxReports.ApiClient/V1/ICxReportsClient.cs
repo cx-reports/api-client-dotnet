@@ -80,6 +80,24 @@ namespace CxReports.ApiClient.V1
             CancellationToken cancellationToken = default
         );
 
+        Task<JobRunEntries> GetJobRunEntriesAsync(
+            WorkspaceId? workspace,
+            JobKey job,
+            int jobRunId,
+            IEnumerable<string>? status = null,
+            IEnumerable<string>? failure = null,
+            int offset = 0,
+            int limit = 100,
+            CancellationToken cancellationToken = default
+        );
+
+        Task CancelJobRunAsync(
+            WorkspaceId? workspace,
+            JobKey job,
+            int jobRunId,
+            CancellationToken cancellationToken = default
+        );
+
         Task<AsyncReportGenerationResponse> GetJobReviewDocumentAsync(
             WorkspaceId? workspace,
             JobKey job,
@@ -87,10 +105,11 @@ namespace CxReports.ApiClient.V1
             CancellationToken cancellationToken = default
         );
 
-        Task<HttpResponseMessage> DeliverJobRunAsync(
+        Task<JobRunDeliverResult?> DeliverJobRunAsync(
             WorkspaceId? workspace,
             JobKey job,
             int jobRunId,
+            IEnumerable<int>? entryIds = null,
             CancellationToken cancellationToken = default
         );
 

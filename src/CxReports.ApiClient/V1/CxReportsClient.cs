@@ -34,6 +34,10 @@ namespace CxReports.ApiClient.V1
         public string? Timezone { get; set; }
         public string? Theme { get; set; }
         public string? Template { get; set; }
+        public string? Lang { get; set; }
+        public DocumentFileFormat? Format { get; set; }
+        public bool IncludeAttachments { get; set; }
+        public bool Accessible { get; set; }
     }
 
     public class CxReportsClient : ApiClientBase, ICxReportsClient
@@ -131,8 +135,7 @@ namespace CxReports.ApiClient.V1
         protected Dictionary<string, object?>? EncodeReportQueryParams(ReportQueryParams? query)
         {
             var result = new Dictionary<string, object?>();
-            if (query == null)
-                return null;
+            query ??= new ReportQueryParams();
 
             if (query.Params != null)
                 result["params"] = JsonSerializer.Serialize(query.Params);
@@ -150,8 +153,23 @@ namespace CxReports.ApiClient.V1
                 result["theme"] = query.Theme;
             if (query.Template != null)
                 result["template"] = query.Template;
+            if (query.Lang != null)
+                result["lang"] = query.Lang;
+            if (query.Format != null)
+                result["format"] = query.Format;
+            if (query.IncludeAttachments)
+                result["includeAttachments"] = "true";
+            if (query.Accessible)
+                result["accessible"] = "true";
 
             return result.Count > 0 ? result : null;
+        }
+
+        private JsonContent CreateExportContent<T>(T request)
+        {
+            var body = JsonSerializer.SerializeToNode(request, JsonSerializerOptions)!;
+            body["timezone"] ??= _config.DefaultTimezone;
+            return JsonContent.Create(body, options: JsonSerializerOptions);
         }
 
         public string GetReportPreviewUrl(ReportParams reportParams)
@@ -206,7 +224,7 @@ namespace CxReports.ApiClient.V1
             );
             var httpRequest = new HttpRequestMessage(HttpMethod.Post, url)
             {
-                Content = JsonContent.Create(request, options: JsonSerializerOptions)
+                Content = CreateExportContent(request)
             };
             return await Send(httpRequest, cancellationToken);
         }
@@ -277,7 +295,7 @@ namespace CxReports.ApiClient.V1
         {
             var workspaceId = GetWorkspaceId(workspace);
             var reportId = GetReportId(report);
-            var body = JsonContent.Create(parameters, options: JsonSerializerOptions);
+            var body = CreateExportContent(parameters);
             return await POST<AsyncReportGenerationResponse>(
                 ResolveEndpointUrl(
                     $"ws/{Uri.EscapeDataString(workspaceId)}/reports/{Uri.EscapeDataString(reportId)}/export"),
@@ -356,6 +374,51 @@ namespace CxReports.ApiClient.V1
             );
         }
 
+        public async Task<JobRunEntries> GetJobRunEntriesAsync(
+            WorkspaceId? workspace,
+            JobKey job,
+            int jobRunId,
+            IEnumerable<string>? status = null,
+            IEnumerable<string>? failure = null,
+            int offset = 0,
+            int limit = 100,
+            CancellationToken cancellationToken = default
+        )
+        {
+            var query = new Dictionary<string, object?>()
+            {
+                ["status"] = status,
+                ["failure"] = failure,
+                ["offset"] = offset,
+                ["limit"] = limit
+            };
+            var workspaceId = GetWorkspaceId(workspace);
+            var jobId = GetJobId(job);
+            return await GET<JobRunEntries>(
+                ResolveEndpointUrl(
+                    $"ws/{Uri.EscapeDataString(workspaceId)}/jobs/{Uri.EscapeDataString(jobId)}/runs/{jobRunId}/entries",
+                    query
+                ),
+                cancellationToken
+            );
+        }
+
+        public async Task CancelJobRunAsync(
+            WorkspaceId? workspace,
+            JobKey job,
+            int jobRunId,
+            CancellationToken cancellationToken = default
+        )
+        {
+            var workspaceId = GetWorkspaceId(workspace);
+            var jobId = GetJobId(job);
+            var url = ResolveEndpointUrl(
+                $"ws/{Uri.EscapeDataString(workspaceId)}/jobs/{Uri.EscapeDataString(jobId)}/runs/{jobRunId}/cancel"
+            );
+            using var request = new HttpRequestMessage(HttpMethod.Post, url);
+            using var response = await Send(request, cancellationToken);
+        }
+
         public async Task<AsyncReportGenerationResponse> GetJobReviewDocumentAsync(
             WorkspaceId? workspace,
             JobKey job,
@@ -374,10 +437,11 @@ namespace CxReports.ApiClient.V1
             );
         }
 
-        public async Task<HttpResponseMessage> DeliverJobRunAsync(
+        public async Task<JobRunDeliverResult?> DeliverJobRunAsync(
             WorkspaceId? workspace,
             JobKey job,
             int jobRunId,
+            IEnumerable<int>? entryIds = null,
             CancellationToken cancellationToken = default
         )
         {
@@ -386,7 +450,18 @@ namespace CxReports.ApiClient.V1
             var url = ResolveEndpointUrl(
                 $"ws/{Uri.EscapeDataString(workspaceId)}/jobs/{Uri.EscapeDataString(jobId)}/runs/{jobRunId}/deliver"
             );
-            return await Send(new HttpRequestMessage(HttpMethod.Post, url), cancellationToken);
+            using var request = new HttpRequestMessage(HttpMethod.Post, url);
+            if (entryIds != null)
+                request.Content = JsonContent.Create(
+                    new { entryIds },
+                    options: JsonSerializerOptions
+                );
+            using var response = await Send(request, cancellationToken);
+            // Servers older than 1.30.0 can answer with an empty body.
+            var body = await response.Content.ReadAsStringAsync();
+            return body.Length == 0
+                ? null
+                : JsonSerializer.Deserialize<JobRunDeliverResult>(body, JsonSerializerOptions);
         }
 
         public async Task<IList<ThemeItem>> GetThemesAsync(
